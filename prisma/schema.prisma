@@ -22,19 +22,41 @@ model User {
   subscriptionTier SubscriptionTier @default(FREE)
   stripeCustomerId String?
 
-  accounts            Account[]
-  sessions            Session[]
-  posts               Post[]
-  answers             Answer[]
-  comments            Comment[]
-  votes               Vote[]
-  expertApplications  ExpertApplication[] @relation("Applicant")
-  expertReviews       ExpertApplication[] @relation("Reviewer")
-  chatSessions        ChatSession[]
-  subscriptions       Subscription[]
-  notifications       Notification[]
-  specializations     Category[]          @relation("UserSpecializations")
-  flags               Flag[]
+  accounts           Account[]
+  sessions           Session[]
+  posts              Post[]
+  answers            Answer[]
+  comments           Comment[]
+  votes              Vote[]
+  expertApplications ExpertApplication[] @relation("Applicant")
+  expertReviews      ExpertApplication[] @relation("Reviewer")
+  chatSessions       ChatSession[]
+  subscriptions      Subscription[]
+  notifications      Notification[]
+  specializations    Category[]          @relation("UserSpecializations")
+  flags              Flag[]
+
+  // SpecForge Additions
+  companyId         String?
+  bio               String?           @db.Text
+  certifications    String?           @db.Text // JSON array
+  workHistory       String?           @db.Text // JSON array
+  socialLinks       String?           @db.Text // JSON: {linkedin, twitter, website}
+  timezone          String?
+  profileVisibility ProfileVisibility @default(PUBLIC)
+  twoFactorEnabled  Boolean           @default(false)
+  twoFactorSecret   String?
+  level             Int               @default(1)
+  solutionCount     Int               @default(0)
+
+  company           Company?          @relation(fields: [companyId], references: [id])
+  solutions         Solution[]
+  inquiries         SolutionInquiry[]
+  buyerTransactions Transaction[]     @relation("Buyer")
+  articles          Article[]
+  paymentMethods    PaymentMethod[]
+  badges            UserBadge[]
+  strikes           ContentStrike[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -98,9 +120,9 @@ model Post {
   viewCount        Int        @default(0)
   acceptedAnswerId String?    @unique
   aiEnrichment     String?    @db.Text
-  
+
   // Vector embedding for pgvector
-  embedding        Unsupported("vector(1536)")?
+  embedding Unsupported("vector(1536)")?
 
   author         User          @relation(fields: [authorId], references: [id])
   category       Category      @relation(fields: [categoryId], references: [id])
@@ -111,10 +133,17 @@ model Post {
   votes          Vote[]
   citations      ChatMessage[] @relation("MessageCitations")
 
+  // SpecForge Additions
+  isAnonymous   Boolean      @default(false)
+  subCategoryId String?
+  subCategory   SubCategory? @relation(fields: [subCategoryId], references: [id])
+  solutions     Solution[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  company   Company? @relation(fields: [companyId], references: [id])
+  companyId String?
 }
-
 
 enum PostType {
   PROBLEM
@@ -141,6 +170,9 @@ model Answer {
   acceptedOnPost Post?     @relation("AcceptedAnswer")
   comments       Comment[]
   votes          Vote[]
+
+  // SpecForge Additions
+  isAnonymous Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -189,6 +221,10 @@ model Category {
   tags       Tag[]
   experts    User[]              @relation("UserSpecializations")
   expertApps ExpertApplication[]
+
+  // SpecForge Additions
+  subCategories SubCategory[]
+  articles      Article[]
 }
 
 model Tag {
@@ -198,8 +234,10 @@ model Tag {
   categoryId String?
   usageCount Int     @default(0)
 
-  category Category? @relation(fields: [categoryId], references: [id])
-  posts    Post[]
+  category  Category? @relation(fields: [categoryId], references: [id])
+  posts     Post[]
+  article   Article?  @relation(fields: [articleId], references: [id])
+  articleId String?
 }
 
 model ExpertApplication {
@@ -292,15 +330,228 @@ enum NotificationType {
 }
 
 model Flag {
-  id         String   @id @default(cuid())
+  id         String  @id @default(cuid())
   userId     String
-  targetId   String   // post or answer ID
-  targetType String   // "POST" or "ANSWER"
+  targetId   String // post or answer ID
+  targetType String // "POST" or "ANSWER"
   reason     String
-  resolved   Boolean  @default(false)
-  
+  resolved   Boolean @default(false)
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
 }
 
+// ==========================================
+// SPECFORGE ADDITIONS
+// ==========================================
+
+enum ProfileVisibility {
+  PUBLIC
+  REGISTERED_ONLY
+  PRIVATE
+}
+
+model Company {
+  id          String  @id @default(cuid())
+  name        String
+  sector      String
+  description String? @db.Text
+  website     String?
+  logo        String?
+  verified    Boolean @default(false)
+
+  users     User[]
+  posts     Post[]
+  solutions Solution[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SubCategory {
+  id          String  @id @default(cuid())
+  name        String
+  slug        String  @unique
+  description String?
+  categoryId  String
+
+  category Category  @relation(fields: [categoryId], references: [id])
+  posts    Post[]
+  articles Article[]
+}
+
+model Solution {
+  id          String         @id @default(cuid())
+  body        String         @db.Text
+  previewText String?        @db.Text
+  problemId   String
+  authorId    String
+  companyId   String?
+  isFree      Boolean        @default(true)
+  price       Float?
+  isAnonymous Boolean        @default(false)
+  status      SolutionStatus @default(PROPOSED)
+
+  // Vector embedding for pgvector sharing 1536 dimensions
+  embedding Unsupported("vector(1536)")?
+
+  problem      Post              @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  author       User              @relation(fields: [authorId], references: [id])
+  company      Company?          @relation(fields: [companyId], references: [id])
+  inquiries    SolutionInquiry[]
+  transactions Transaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum SolutionStatus {
+  PROPOSED
+  INQUIRING
+  AGREED
+  PAYMENT_PENDING
+  PAID
+  DISPUTED
+  CANCELLED
+}
+
+model SolutionInquiry {
+  id         String @id @default(cuid())
+  solutionId String
+  senderId   String
+  message    String @db.Text
+
+  solution Solution @relation(fields: [solutionId], references: [id], onDelete: Cascade)
+  sender   User     @relation(fields: [senderId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+model Transaction {
+  id              String            @id @default(cuid())
+  buyerId         String
+  solutionId      String
+  amount          Float
+  platformFee     Float
+  sellerPayout    Float
+  stripePaymentId String            @unique
+  stripeEventId   String?           @unique
+  status          TransactionStatus @default(PENDING)
+
+  buyer    User     @relation("Buyer", fields: [buyerId], references: [id])
+  solution Solution @relation(fields: [solutionId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  REFUNDED
+}
+
+model Article {
+  id            String        @id @default(cuid())
+  title         String
+  body          String        @db.Text
+  excerpt       String?       @db.Text
+  coverImage    String?
+  sourceType    ArticleSource
+  sourceUrl     String?
+  sourceName    String?
+  sourceUrls    String?       @db.Text // JSON array of citations for AI
+  urlHash       String?       @unique // SHA-256 deduplication
+  categoryId    String
+  subCategoryId String?
+  authorId      String?
+  isPublished   Boolean       @default(false)
+  isFeatured    Boolean       @default(false)
+  viewCount     Int           @default(0)
+  qualityScore  Int           @default(0)
+
+  category    Category     @relation(fields: [categoryId], references: [id])
+  subCategory SubCategory? @relation(fields: [subCategoryId], references: [id])
+  author      User?        @relation(fields: [authorId], references: [id])
+  tags        Tag[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum ArticleSource {
+  OFFICIAL
+  AI_SUMMARY
+  COMMUNITY
+}
+
+model ContentStrike {
+  id         String         @id @default(cuid())
+  userId     String
+  reason     String         @db.Text
+  severity   StrikeSeverity
+  targetType String // e.g., "POST", "ARTICLE", "SOLUTION"
+  targetId   String
+  isActive   Boolean        @default(true)
+  resolvedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+enum StrikeSeverity {
+  MINOR
+  MODERATE
+  SEVERE
+}
+
+model AuditLog {
+  id         String  @id @default(cuid())
+  userId     String?
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   String? @db.Text
+  ipAddress  String?
+  userAgent  String?
+
+  createdAt DateTime @default(now())
+}
+
+model PaymentMethod {
+  id                     String  @id @default(cuid())
+  userId                 String
+  stripeConnectAccountId String?
+  type                   String
+  last4                  String?
+  brand                  String?
+  isDefault              Boolean @default(false)
+  isReceiving            Boolean @default(false)
+
+  user User @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+model UserBadge {
+  id     String    @id @default(cuid())
+  userId String
+  badge  BadgeType
+
+  user User @relation(fields: [userId], references: [id])
+
+  earnedAt DateTime @default(now())
+
+  @@unique([userId, badge])
+}
+
+enum BadgeType {
+  NEWCOMER
+  CONTRIBUTOR
+  EXPERT_SOLVER
+  TOP_SOLVER
+  TRUSTED
+  VETERAN
+  GOLD_CONTRIBUTOR
+}

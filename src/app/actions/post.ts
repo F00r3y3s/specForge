@@ -29,6 +29,16 @@ export async function createPostAction(prevState: unknown, formData: FormData) {
 
   const body = DOMPurify.sanitize(rawBody);
 
+  // Synchronous Moderation
+  const { moderateContent } = await import('@/lib/ai/moderation');
+  const { issueStrike } = await import('@/lib/security/strikes');
+  
+  const moderationResult = await moderateContent(`${title}\n${body}`, session.user.id, "POST");
+  if (moderationResult.flagged) {
+    await issueStrike(session.user.id, "POST", "PRE-PUBLISH-BLOCK", moderationResult.flagCategories);
+    return { error: `Post creation was blocked by our moderation system for: ${moderationResult.flagCategories.join(', ')}.` };
+  }
+
   const post = await prisma.post.create({
     data: {
       title,
@@ -81,6 +91,16 @@ export async function updatePostAction(postId: string, prevState: unknown, formD
   }
 
   const body = DOMPurify.sanitize(rawBody);
+
+  // Synchronous Moderation
+  const { moderateContent } = await import('@/lib/ai/moderation');
+  const { issueStrike } = await import('@/lib/security/strikes');
+  
+  const moderationResult = await moderateContent(`${title}\n${body}`, session.user.id, "POST");
+  if (moderationResult.flagged) {
+    await issueStrike(session.user.id, "POST", postId, moderationResult.flagCategories);
+    return { error: `Post update was blocked by our moderation system for: ${moderationResult.flagCategories.join(', ')}.` };
+  }
 
   let tagIds: string[] = [];
   if (tagsData) {

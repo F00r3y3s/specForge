@@ -94,3 +94,31 @@ Respond in JSON format:
     return { postId, enriched: true };
   }
 );
+
+// ── Job 3: audit-log ─────────────────────────────────────────────────────────
+// Asynchronous security audit trail persistence
+// @ts-ignore
+export const auditLog = inngest.createFunction(
+  { id: "audit-log", retries: 3 },
+  { event: "audit.log" },
+  // @ts-ignore
+  async ({ event, step }) => {
+    const data = event.data;
+
+    await step.run("save-audit", async () => {
+      await prisma.auditLog.create({
+        data: {
+          action: data.action,
+          userId: data.userId || null,
+          targetType: data.targetType || null,
+          targetId: data.targetId || null,
+          metadata: data.metadata || null,
+          ipAddress: data.ipAddress || null,
+          userAgent: data.userAgent || null,
+        },
+      });
+    });
+
+    return { logged: true, action: data.action };
+  }
+);

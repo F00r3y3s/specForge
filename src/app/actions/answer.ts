@@ -15,6 +15,16 @@ export async function createAnswerAction(prevState: unknown, formData: FormData)
 
   const body = DOMPurify.sanitize(rawBody);
 
+  // Synchronous Moderation
+  const { moderateContent } = await import('@/lib/ai/moderation');
+  const { issueStrike } = await import('@/lib/security/strikes');
+
+  const moderationResult = await moderateContent(body, session.user.id, "ANSWER");
+  if (moderationResult.flagged) {
+    await issueStrike(session.user.id, "ANSWER", "PRE-PUBLISH-BLOCK", moderationResult.flagCategories);
+    return { error: `Answer was blocked by our moderation system for: ${moderationResult.flagCategories.join(', ')}.` };
+  }
+
   await prisma.answer.create({
     data: {
       body,
@@ -83,6 +93,16 @@ export async function updateAnswerAction(answerId: string, prevState: unknown, f
   if (!answer || answer.authorId !== session.user.id) return { error: "Unauthorized" };
 
   const body = DOMPurify.sanitize(rawBody);
+
+  // Synchronous Moderation
+  const { moderateContent } = await import('@/lib/ai/moderation');
+  const { issueStrike } = await import('@/lib/security/strikes');
+
+  const moderationResult = await moderateContent(body, session.user.id, "ANSWER");
+  if (moderationResult.flagged) {
+    await issueStrike(session.user.id, "ANSWER", answerId, moderationResult.flagCategories);
+    return { error: `Answer update was blocked by our moderation system for: ${moderationResult.flagCategories.join(', ')}.` };
+  }
 
   await prisma.answer.update({
     where: { id: answerId },
