@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/src/generated/prisma
+
+# SpecForge — keep planning + memory in git (they are project artifacts)
+# Exclude only the noisy session log if desired:
+# .memory/SESSIONS.md

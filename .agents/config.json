@@ -1,0 +1,32 @@
+{
+  "name": "SpecForge",
+  "version": "1.0.0",
+  "session_init": {
+    "auto_command": "/session-start",
+    "description": "Load project memory and report current state at session start"
+  },
+  "commands_path": ".antigravity/commands",
+  "agents_path": ".antigravity/agents",
+  "memory_path": ".memory",
+  "planning_path": ".planning",
+  "routing": {
+    "enabled": true,
+    "rules": [
+      { "pattern": "is this worth building|should I build|have an idea", "command": "/office-hours" },
+      { "pattern": "new feature|build something|product", "command": "/agile" },
+      { "pattern": "bug fix|performance|improvement", "command": "/plan" },
+      { "pattern": "restructure|clean up|refactor|extract", "command": "/refactor" },
+      { "pattern": "why is this broken|getting an error|null pointer|500", "command": "/investigate" },
+      { "pattern": "does this work|find bugs|test the app|verify", "command": "/qa" },
+      { "pattern": "ship it|create PR|deploy|pull request", "command": "/ship" },
+      { "pattern": "continue|resume|where we left off", "command": "/session-start" },
+      { "pattern": "save progress|done for today|end session", "command": "/session-end" },
+      { "pattern": "remember that|note that|important:", "command": "/remember" }
+    ]
+  },
+  "context_window": {
+    "warn_at": 0.7,
+    "compact_at": 0.85,
+    "clear_at": 0.92
+  }
+}

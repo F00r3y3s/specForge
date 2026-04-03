@@ -1,0 +1,8 @@
+{
+  "runtime": "antigravity",
+  "framework": "Next.js",
+  "language": "TypeScript",
+  "database": "PostgreSQL + Prisma",
+  "styling": "TailwindCSS + Shadcn/UI",
+  "testing": "None detected yet"
+}
