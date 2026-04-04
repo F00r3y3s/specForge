@@ -30,6 +30,7 @@ interface Message {
   role: "user" | "assistant";
   content: string;
   citations?: Citation[];
+  usedWorldKnowledge?: boolean;
 }
 
 interface ChatSession {
@@ -159,6 +160,7 @@ export function ChatInterface({ session }: { session: Session }) {
       const citations: Citation[] = citationsHeader ? JSON.parse(citationsHeader) : [];
       const rem = res.headers.get("X-RateLimit-Remaining");
       if (rem) setRemaining(Number(rem));
+      const usedWorldKnowledge = res.headers.get("X-World-Knowledge") === "1";
 
       let fullText = "";
       const reader = res.body!.getReader();
@@ -170,7 +172,7 @@ export function ChatInterface({ session }: { session: Session }) {
         fullText += decoder.decode(value, { stream: true });
         setMessages((prev) => [
           ...prev.slice(0, -1),
-          { role: "assistant", content: fullText, citations },
+          { role: "assistant", content: fullText, citations, usedWorldKnowledge },
         ]);
       }
 
@@ -297,6 +299,13 @@ export function ChatInterface({ session }: { session: Session }) {
                         <p className="text-sm">{msg.content}</p>
                       )}
                     </div>
+                    {/* World Knowledge Disclaimer Badge */}
+                    {msg.usedWorldKnowledge && (
+                      <div className="flex items-center gap-1.5 text-[11px] px-2.5 py-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 rounded-full w-fit">
+                        <span>⚠️</span>
+                        <span className="font-medium">General world knowledge — not from PetroHub community</span>
+                      </div>
+                    )}
                     {/* Citations */}
                     {msg.citations && msg.citations.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">

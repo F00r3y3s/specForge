@@ -17,6 +17,7 @@ export interface Citation {
 export interface RAGResult {
   answer: string;
   citations: Citation[];
+  usedWorldKnowledge?: boolean;
 }
 
 const SYSTEM_PROMPT = `You are PetroBot, a specialized AI assistant for the PetroHub platform — a knowledge-sharing community for the Gas & Petroleum industry.
@@ -29,6 +30,14 @@ You answer questions using context retrieved from PetroHub's community posts. Fo
 4. Be precise and technical — your audience are petroleum engineers and industry professionals.
 5. Format your answers using markdown for clarity.
 6. Keep answers concise unless depth is clearly needed.`;
+
+const WORLD_KNOWLEDGE_SYSTEM_PROMPT = `You are PetroBot, a specialized AI assistant for the PetroHub platform — a knowledge-sharing community for the Gas & Petroleum industry.
+
+⚠️ IMPORTANT: No relevant community posts were found for this query. You are answering from your general world knowledge about petroleum engineering and the oil & gas industry. Your response MUST start with this disclaimer:
+
+"**⚠️ World Knowledge Disclaimer:** No PetroHub community posts matched this query. This answer is based on my general training data, not verified community knowledge. Always consult certified professionals for critical decisions."
+
+After the disclaimer, provide a helpful, technically accurate answer. Format using markdown. Be precise — your audience are petroleum engineers and industry professionals.`;
 
 export async function runRAG(
   query: string,
@@ -98,9 +107,10 @@ Content: ${cleanBody}${cleanAnswer ? `\nAccepted Answer: ${cleanAnswer}` : ""}
 
   const hasContext = contextBlocks.length > 0;
 
-  // Step 5: Build messages
+  // Step 5: Build messages — fallback to world knowledge if no RAG context
+  const systemPrompt = hasContext ? SYSTEM_PROMPT : WORLD_KNOWLEDGE_SYSTEM_PROMPT;
   const messages: ChatMessage[] = [
-    { role: "system", content: SYSTEM_PROMPT },
+    { role: "system", content: systemPrompt },
     ...(hasContext
       ? [{
           role: "user" as const,
@@ -114,14 +124,14 @@ Content: ${cleanBody}${cleanAnswer ? `\nAccepted Answer: ${cleanAnswer}` : ""}
   // Step 6: LLM call
   const answer = await ai.complete(messages, { temperature: 0.5, maxTokens: 1500 });
 
-  return { answer, citations: hasContext ? citations : [] };
+  return { answer, citations: hasContext ? citations : [], usedWorldKnowledge: !hasContext };
 }
 
 export async function streamRAG(
   query: string,
   conversationHistory: ChatMessage[] = [],
   opts: { topK?: number } = {}
-): Promise<{ stream: ReadableStream<Uint8Array>; citations: Citation[] }> {
+): Promise<{ stream: ReadableStream<Uint8Array>; citations: Citation[]; usedWorldKnowledge: boolean }> {
   const topK = opts.topK ?? 5;
 
   // Embed + retrieve
@@ -175,8 +185,10 @@ Content: ${cleanBody}${cleanAnswer ? `\nAccepted Answer: ${cleanAnswer}` : ""}
 
   const hasContext = contextBlocks.length > 0;
 
+  // Fallback to world knowledge with disclaimer if no platform context found
+  const systemPrompt = hasContext ? SYSTEM_PROMPT : WORLD_KNOWLEDGE_SYSTEM_PROMPT;
   const messages: ChatMessage[] = [
-    { role: "system", content: SYSTEM_PROMPT },
+    { role: "system", content: systemPrompt },
     ...(hasContext
       ? [{ role: "user" as const, content: `Context from PetroHub:\n\n${contextBlocks.join("\n\n---\n\n")}` }]
       : []),
@@ -186,5 +198,5 @@ Content: ${cleanBody}${cleanAnswer ? `\nAccepted Answer: ${cleanAnswer}` : ""}
 
   const stream = await ai.stream(messages, { temperature: 0.5, maxTokens: 2000 });
 
-  return { stream, citations };
+  return { stream, citations, usedWorldKnowledge: !hasContext };
 }

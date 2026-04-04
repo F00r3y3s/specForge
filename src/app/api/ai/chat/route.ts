@@ -69,7 +69,7 @@ export async function POST(request: Request) {
     const history = messages.slice(0, -1).slice(-8); // last 8 messages for context window
 
     // ── Run RAG + stream ─────────────────────────────────────────────────
-    const { stream, citations } = await streamRAG(query, history);
+    const { stream, citations, usedWorldKnowledge } = await streamRAG(query, history);
 
     // Persist user message to DB (fire-and-forget)
     if (sessionId) {
@@ -95,6 +95,7 @@ export async function POST(request: Request) {
         "Transfer-Encoding": "chunked",
         "X-Citations": citationsHeader,
         "X-RateLimit-Remaining": String(remaining),
+        "X-World-Knowledge": usedWorldKnowledge ? "1" : "0",
       },
     });
   } catch (error: any) {

@@ -12,6 +12,7 @@ import { VoteButton } from "@/components/posts/VoteButton";
 import { CommentSection } from "@/components/posts/CommentSection";
 import { AIEnrichmentPanel } from "@/components/posts/AIEnrichmentPanel";
 import { FlagButton } from "@/components/posts/FlagButton";
+import { SolutionSection } from "@/components/posts/SolutionSection";
 import Link from "next/link";
 
 export default async function PostDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -23,7 +24,7 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
   const post = await prisma.post.findUnique({
     where: { id },
     include: {
-      author: true,
+      author: { include: { company: true } },
       category: true,
       tags: true,
       votes: currentUserId ? { where: { userId: currentUserId } } : false,
@@ -45,6 +46,9 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
           }
         }
       },
+      solutions: {
+        include: { author: true }
+      },
       _count: { select: { answers: true } },
     }
   });
@@ -59,9 +63,14 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
     data: { viewCount: { increment: 1 } },
   }).catch(() => {});
 
+  // Determine solver: accepted answer author OR paid solution author
+  const acceptedAnswer = post.answers.find(a => a.isAccepted);
+  const paidSolution = post.solutions.find((s: any) => s.status === "PAID");
+  const solver = acceptedAnswer?.author ?? paidSolution?.author ?? null;
+
   return (
     <div className="container max-w-4xl py-8 mx-auto w-full px-4">
-      <div className="mb-6 flex flex-wrap gap-2 items-center text-sm text-muted-foreground">
+      <div className="mb-4 flex flex-wrap gap-2 items-center text-sm text-muted-foreground">
         <Link href={`/categories/${post.category.slug}`} className="hover:underline">
           {post.category.name}
         </Link>
@@ -70,6 +79,28 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
         <span>•</span>
         <span>{post.viewCount} views</span>
       </div>
+
+      {/* T9: Solver Tag — displayed prominently when post is answered/solved */}
+      {solver && post.status === "ANSWERED" && (
+        <div className="flex items-center gap-3 mb-6 px-4 py-3 rounded-xl bg-green-500/10 border border-green-500/25">
+          <div className="w-8 h-8 rounded-full bg-green-500/20 flex items-center justify-center text-green-700 dark:text-green-400 font-bold text-sm flex-shrink-0">
+            {solver.name?.[0]?.toUpperCase()}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="text-xs text-green-700 dark:text-green-400 font-semibold uppercase tracking-wider mb-0.5">✓ Solved</div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <Link href={`/profile/${solver.id}`} className="font-semibold text-sm hover:underline text-green-800 dark:text-green-300">
+                {solver.name}
+              </Link>
+              <Badge variant="secondary" className="text-[10px] py-0 h-4 bg-green-500/15 text-green-700 dark:text-green-300 border-0">
+                Rep: {solver.reputation}
+              </Badge>
+              {acceptedAnswer && <Badge className="text-[10px] py-0 h-4 bg-blue-500/10 text-blue-600 border-0">Accepted Answer</Badge>}
+              {paidSolution && !acceptedAnswer && <Badge className="text-[10px] py-0 h-4 bg-amber-500/10 text-amber-600 border-0">Marketplace Solution</Badge>}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="flex gap-6 mb-8 w-full mt-4">
         <div className="flex-shrink-0 pt-2">
@@ -107,6 +138,11 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
                 <Link href={`/profile/${post.authorId}`} className="font-semibold hover:underline">
                   {post.author.name}
                 </Link>
+                {post.author.company && (
+                  <Link href={`/companies/${post.author.company.id}`}>
+                    <Badge variant="outline" className="bg-primary/5 hover:bg-primary/10 ml-2 text-[10px] py-0 h-4">🏢 {post.author.company.name}</Badge>
+                  </Link>
+                )}
                 <div className="text-xs text-muted-foreground flex items-center gap-2 mt-1">
                   <span>{post.author.role}</span>
                   <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4">Rep: {post.author.reputation}</Badge>
@@ -153,6 +189,15 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
         isPostAuthor={isAuthor} 
         currentUserId={currentUserId} 
       />
+
+      {post.type === "PROBLEM" && (
+        <SolutionSection
+          postId={post.id}
+          solutions={post.solutions}
+          isPostAuthor={isAuthor}
+          currentUserId={currentUserId}
+        />
+      )}
 
       {post.type === "PROBLEM" && (
         <script

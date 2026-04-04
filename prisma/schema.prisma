@@ -21,6 +21,7 @@ model User {
   reputation       Int              @default(0)
   subscriptionTier SubscriptionTier @default(FREE)
   stripeCustomerId String?
+  stripeAccountId  String?
 
   accounts           Account[]
   sessions           Session[]
@@ -360,6 +361,7 @@ model Company {
   website     String?
   logo        String?
   verified    Boolean @default(false)
+  inviteCode  String? @unique
 
   users     User[]
   posts     Post[]

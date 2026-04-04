@@ -122,3 +122,125 @@ export const auditLog = inngest.createFunction(
     return { logged: true, action: data.action };
   }
 );
+
+// ── Job 4: badge-evaluate ───────────────────────────────────────────────────
+// @ts-ignore
+export const evaluateBadge = inngest.createFunction(
+  { id: "evaluate-badge", retries: 1 },
+  { event: "badge.evaluate" },
+  // @ts-ignore
+  async ({ event, step }) => {
+    const { userId } = event.data;
+    
+    const newBadges = await step.run("evaluate", async () => {
+      const { evaluateUserBadges } = await import("@/lib/gamification/levels");
+      return evaluateUserBadges(userId);
+    });
+
+    return { userId, newBadges };
+  }
+);
+
+// ── Job 5: article-aggregate ────────────────────────────────────────────────
+// @ts-ignore
+export const aggregateArticles = inngest.createFunction(
+  { id: "aggregate-articles" },
+  { cron: "0 * * * *" }, // Run every hour
+  // @ts-ignore
+  async ({ step }) => {
+    // Stub for RSS / API pull for GNews or Oil&Gas News
+    const articlesFound = await step.run("fetch-rss", async () => {
+      return [
+        {
+          title: "New Offshore Drilling Regulations in the North Sea",
+          excerpt: "Governments establish new framework for offshore sustainability...",
+          body: "Full content of the new offshore drilling regulations...",
+          urlHash: "hash-offshore-" + Date.now(), // Fake hash
+          sourceUrl: "https://example.com/news/1",
+          sourceName: "Global Oil News",
+        }
+      ];
+    });
+
+    await step.run("save-articles", async () => {
+      // Create or ensure category exists
+      let category = await prisma.category.findFirst({ where: { slug: "industry-news" } });
+      if (!category) {
+        // Fallback to first available category if creation logic demands it,
+        // or create it if not found.
+        category = await prisma.category.findFirst();
+      }
+      
+      if (!category) return;
+
+      for (const article of articlesFound) {
+        await prisma.article.upsert({
+          where: { urlHash: article.urlHash },
+          update: {},
+          create: {
+            title: article.title,
+            excerpt: article.excerpt,
+            body: article.body,
+            sourceType: "OFFICIAL",
+            sourceUrl: article.sourceUrl,
+            sourceName: article.sourceName,
+            urlHash: article.urlHash,
+            categoryId: category.id,
+            isPublished: true,
+          }
+        });
+      }
+    });
+
+    return { aggregated: articlesFound.length };
+  }
+);
+
+// ── Job 6: article-ai-summarize ─────────────────────────────────────────────
+// @ts-ignore
+export const aiSummarizeArticles = inngest.createFunction(
+  { id: "article-ai-summarize" },
+  { cron: "0 12 * * *" }, // Run daily at noon
+  // @ts-ignore
+  async ({ step }) => {
+    
+    // Step 1: AI generates content
+    const aiReport = await step.run("generate-ai-report", async () => {
+      // In production, this would call Perplexity or OpenAI API to summarize top posts
+      const citations = ["https://example.com/post1", "https://example.com/post2"];
+      return {
+        title: `AI Daily Insight: Trends in Natural Gas Extraction`,
+        body: `<p>Today's top discussion centered around new fracturing methodologies...</p>`,
+        excerpt: "A machine-generated summary of today's top technical discussions.",
+        sourceUrls: JSON.stringify(citations),
+        urlHash: "ai-summary-" + new Date().toISOString().split('T')[0]
+      };
+    });
+
+    // Step 2: Save it
+    await step.run("save-ai-report", async () => {
+      let category = await prisma.category.findFirst({ where: { slug: "ai-research" } });
+      if (!category) category = await prisma.category.findFirst();
+      
+      if (!category) return;
+
+      await prisma.article.upsert({
+        where: { urlHash: aiReport.urlHash },
+        update: {},
+        create: {
+          title: aiReport.title,
+          excerpt: aiReport.excerpt,
+          body: aiReport.body,
+          sourceType: "AI_SUMMARY",
+          sourceName: "PetroHub AI",
+          sourceUrls: aiReport.sourceUrls,
+          urlHash: aiReport.urlHash,
+          categoryId: category.id,
+          isPublished: true,
+        }
+      });
+    });
+
+    return { summarized: true, hash: aiReport.urlHash };
+  }
+);

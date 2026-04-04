@@ -202,10 +202,33 @@ export default async function SearchPage({
         </div>
 
         {posts.length === 0 ? (
-          <div className="text-center py-16 text-muted-foreground">
-            <Search className="w-12 h-12 mx-auto mb-4 opacity-30" />
-            <p className="text-lg">No results for "{q}"</p>
-            <p className="text-sm mt-2">Try adjusting your query or removing filters.</p>
+          <div className="text-center py-16 space-y-6">
+            <Search className="w-14 h-14 mx-auto opacity-20" />
+            <div>
+              <p className="text-2xl font-bold mb-2">No community results for "{q}"</p>
+              <p className="text-muted-foreground text-sm max-w-md mx-auto">
+                This might be an unsolved problem in the industry. Be the first to surface it — the PetroHub community and AI are ready to help.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center items-center pt-2">
+              <Link href={`/posts/new?title=${encodeURIComponent(q)}&type=PROBLEM`}>
+                <Button size="lg" className="gap-2">
+                  🔧 Post this as a Problem
+                </Button>
+              </Link>
+              <Link href={`/posts/new?title=${encodeURIComponent(q)}&type=QUESTION`}>
+                <Button size="lg" variant="outline" className="gap-2">
+                  ❓ Post as a Question
+                </Button>
+              </Link>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Or try{" "}
+              <Link href={`/chat`} className="text-primary hover:underline font-medium">
+                asking PetroBot AI
+              </Link>{" "}
+              directly.
+            </p>
           </div>
         ) : (
           <div className="space-y-4">
